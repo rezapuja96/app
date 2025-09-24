@@ -1,16 +1,44 @@
 import os
 import pandas as pd
 import streamlit as st
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    # dotenv is optional, continue without it
+    pass
 import re
 
 # Import modul-modul kustom
 from modules.data_loader import DataLoader
 from modules.visualization import DataVisualizer
-from modules.pmt_analyzer import PMTAnalyzer
-from modules.chat_engine import ChatEngine
-from modules.ai_service import AIService
-from modules.rag_engine import get_rag_engine, RAGEngine
+try:
+    from modules.pmt_analyzer import PMTAnalyzer
+    PMT_AVAILABLE = True
+except ImportError:
+    PMT_AVAILABLE = False
+    PMTAnalyzer = None
+try:
+    from modules.chat_engine import ChatEngine
+    CHAT_AVAILABLE = True
+except ImportError:
+    CHAT_AVAILABLE = False
+    ChatEngine = None
+try:
+    from modules.ai_service import AIService
+    AI_AVAILABLE = True
+except ImportError:
+    AI_AVAILABLE = False
+    AIService = None
+try:
+    from modules.rag_engine import get_rag_engine, RAGEngine
+    RAG_AVAILABLE = True
+except ImportError:
+    # RAG engine might have dependencies that are not available
+    get_rag_engine = None
+    RAGEngine = None
+    RAG_AVAILABLE = False
+from modules.maze_program import create_maze_tab
 from utils.helpers import get_cached_dimension_mapping, get_cached_score_mapping
 
 # Tambahkan fungsi utilitas untuk mengurutkan dimensi berdasarkan skor rata-rata dari calculation_details
@@ -211,16 +239,27 @@ def format_kb_chat_response(response: str) -> str:
     
     return response.strip()
 
-# Load environment variables
-load_dotenv()
+# Load environment variables is handled in the import section above
 
 # Inisialisasi layanan AI dengan fallback untuk metode yang diperlukan
-ai_service = AIService()
-
-# Tambahkan fallback untuk metode yang hilang jika diperlukan
-if not hasattr(ai_service, 'get_providers'):
-    ai_service.get_providers = lambda: ["OpenAI", "Gemini", "DeepSeek"]
-    print("INFO: Added fallback for get_providers method")
+if AI_AVAILABLE:
+    ai_service = AIService()
+    
+    # Tambahkan fallback untuk metode yang hilang jika diperlukan
+    if not hasattr(ai_service, 'get_providers'):
+        ai_service.get_providers = lambda: ["OpenAI", "Gemini", "DeepSeek"]
+        print("INFO: Added fallback for get_providers method")
+else:
+    # Create a mock AI service for when it's not available
+    class MockAIService:
+        def get_providers(self):
+            return ["Mock"]
+        def get_models(self, provider):
+            return ["mock-model"]
+        def get_response(self, prompt, provider=None, model_name=None):
+            return "AI service is not available in this environment."
+    
+    ai_service = MockAIService()
 if not hasattr(ai_service, 'get_models_for_provider'):
     ai_service.get_models_for_provider = lambda provider: ["GPT-3.5-Turbo"] if provider == "OpenAI" else ["Gemini Pro"] if provider == "Gemini" else ["DeepSeek Chat"]
     print("INFO: Added fallback for get_models_for_provider method")
@@ -265,7 +304,34 @@ if 'last_pmt_summary_data' not in st.session_state:
     st.session_state.last_pmt_summary_data = None
 
 # UI Streamlit
-st.title('📊 Chatbot & Visualisasi Data')
+st.title('📊 Chatbot & Visualisasi Data with Maze Generator')
+
+# ================= MAZE GENERATOR AND SOLVER (ALWAYS AVAILABLE) =================
+st.header("🧩 Maze Generator & Solver")
+st.write("""
+This is an interactive tool for generating and solving mazes using different algorithms.
+It demonstrates Depth-First Search (DFS) and Breadth-First Search (BFS) pathfinding algorithms.
+**This tool works independently and doesn't require any data to be loaded.**
+""")
+
+# Create the maze functionality
+create_maze_tab()
+
+# ================= DATA-DEPENDENT FEATURES =================
+st.markdown("---")
+st.header("📊 Data Analysis Features")
+st.write("The following features require additional dependencies and data to be loaded:")
+
+# Check if all required modules are available
+if not all([AI_AVAILABLE, PMT_AVAILABLE, CHAT_AVAILABLE]):
+    st.warning("⚠️ Some features are not available due to missing dependencies:")
+    if not AI_AVAILABLE:
+        st.write("- AI Service features")
+    if not PMT_AVAILABLE:
+        st.write("- PMT Analysis features")  
+    if not CHAT_AVAILABLE:
+        st.write("- Chat features")
+    st.write("The Maze Generator above works independently of these features.")
 
 # Move data source selection and data loading to sidebar
 with st.sidebar:
