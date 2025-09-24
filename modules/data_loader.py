@@ -1,5 +1,9 @@
 import pandas as pd
-import mysql.connector
+try:
+    import mysql.connector
+    MYSQL_AVAILABLE = True
+except ImportError:
+    MYSQL_AVAILABLE = False
 import streamlit as st
 
 class DataLoader:
